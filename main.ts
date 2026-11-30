@@ -1,9 +1,14 @@
 import {
-    App, Editor, FuzzySuggestModal,
-    MarkdownFileInfo, MarkdownView,
+    App,
+    Editor,
+    FuzzySuggestModal,
+    MarkdownFileInfo,
+    MarkdownView,
     Notice,
     parseLinktext,
-    Plugin, PluginSettingTab, Setting,
+    Plugin,
+    PluginSettingTab,
+    Setting,
     TFile
 } from 'obsidian';
 
@@ -133,67 +138,37 @@ export default class AddLinkToCurrentNotePlugin extends Plugin {
 }
 
 class FilesModal extends FuzzySuggestModal<TFile> {
-    files: TFile[];
-    noSuggestion: boolean;
-    plugin: AddLinkToCurrentNotePlugin;
-
-    EMPTY_TEXT = 'Files not found';
-
-    source: TFile;
-
-    constructor(app: App, plugin: AddLinkToCurrentNotePlugin, source: TFile) {
+    constructor(app: App, private plugin: AddLinkToCurrentNotePlugin, private source: TFile) {
         super(app);
-        this.plugin = plugin;
-        this.source = source;
-        this.init();
-    }
-
-    init() {
-        this.files = this.app.vault.getMarkdownFiles();
-        this.emptyStateText = this.EMPTY_TEXT;
-        // this.setPlaceholder(PLACEHOLDER_TEXT);
-        this.setInstructions(
-            [
-                {command: '↑↓', purpose: 'to navigate'},
-                {command: '↵', purpose: 'to append link to the file'},
-                {command: 'esc', purpose: 'to dismiss'}
-            ]
-        );
+        this.emptyStateText = 'No notes found';
+        this.setPlaceholder(`Pick a note to add a link to "${source.basename}"`);
+        this.setInstructions([
+            {command: '↑↓', purpose: 'to navigate'},
+            {command: '↵', purpose: 'to append the link to the note'},
+            {command: 'esc', purpose: 'to dismiss'}
+        ]);
     }
 
     getItems(): TFile[] {
-        return this.files;
+        return this.app.vault.getMarkdownFiles().filter(f => f.path !== this.source.path);
     }
 
     getItemText(item: TFile): string {
-        this.noSuggestion = false;
-        return item.basename;
+        return item.path.replace(/\.md$/, '');
     }
 
-    onNoSuggestion() {
-        this.noSuggestion = true;
+    onChooseItem(item: TFile): void {
+        void this.plugin.addBacklink(this.source, [item])
     }
-
-    onChooseItem(item: TFile, _evt: MouseEvent | KeyboardEvent): void {
-        if (this.noSuggestion) {
-            // this.modalNoteCreation.create(this.inputEl.value);
-        } else {
-            void this.plugin.addBacklink(this.source, [item])
-        }
-    }
-
 }
 
 class CrosslinkSettingsTab extends PluginSettingTab {
-    plugin: AddLinkToCurrentNotePlugin;
-
-    constructor(app: App, plugin: AddLinkToCurrentNotePlugin) {
+    constructor(app: App, private plugin: AddLinkToCurrentNotePlugin) {
         super(app, plugin);
-        this.plugin = plugin;
     }
 
     display(): void {
-        let {containerEl} = this;
+        const {containerEl} = this;
 
         containerEl.empty();
 
