@@ -1,6 +1,6 @@
 import {
-    App, FuzzySuggestModal,
-    MarkdownView,
+    App, Editor, FuzzySuggestModal,
+    MarkdownFileInfo, MarkdownView,
     Notice,
     Plugin, PluginSettingTab, Setting,
     TFile
@@ -25,78 +25,41 @@ export default class AddLinkToCurrentNotePlugin extends Plugin {
         this.addCommand({
             id: 'add-link-to-current',
             name: 'add links to the notes from the line or selection',
-            callback: this.addBacklink.bind(this)
+            editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => {
+                const source = ctx.file
+                if (!source) return
+                void this.addBacklink(source, this.getFilesFromLineOrSelection(editor))
+            }
         })
 
         this.addCommand({
             id: 'add-link-from-quick-switcher',
             name: 'add links to the note from the quick switcher',
-            callback: () => {
-                const modal = new FilesModal(this.app, this)
-                modal.open()
+            checkCallback: (checking: boolean) => {
+                const source = this.app.workspace.getActiveFile()
+                if (!source || source.extension !== 'md') return false
+                if (!checking) new FilesModal(this.app, this, source).open()
+                return true
             }
         })
-
-        // this.addCommand(
-        //     {
-        //         id: 'add-link-to-backlinks',
-        //         name: 'add links to the backlinks',
-        //         callback: this.addLinkToBacklinks.bind(this),
-        //         hotkeys: []
-        //     }
-        // )
     }
 
-    // addLinkToBacklinks() {
-    //     const currentView = this.app.workspace.activeLeaf.view
-    //     if (!(currentView instanceof MarkdownView)) {
-    //         return
-    //     }
-    //
-    //     const currentFile = currentView.file
-    //
-    //     // @ts-ignore
-    //     const backlinks = this.app.metadataCache.getBacklinksForFile(currentFile)?.data
-    //     const backlinkPaths = Object.keys(backlinks)
-    // }
-
-    addBacklink = async (files?: TFile[]) => {
-        const currentView = this.app.workspace.activeLeaf.view
-
-        const fileName = currentView.getDisplayText()
-
-        let filesToProduce = files
-            ? files
-            : currentView instanceof MarkdownView
-                ? this.getFilesFromLineOrSelection(currentView)
-                : []
-
-        if (!(currentView instanceof MarkdownView)) {
-            return
-        }
-
-        const currentFile = currentView.file
-
-        const currentFileLink = this.app.fileManager.generateMarkdownLink(currentFile, currentFile.path)
+    async addBacklink(source: TFile, targets: TFile[]) {
+        const currentFileLink = this.app.fileManager.generateMarkdownLink(source, source.path)
         const lineToPaste = this.settings.template.replace('$link', currentFileLink)
 
         let succeed = [] as TFile[]
 
-        await Promise.all(filesToProduce.map(async (file) => {
+        await Promise.all(targets.map(async (file) => {
             if (file) {
-                const {vault} = this.app
-
-                const data = await vault.read(file)
-                await vault.modify(file, data + `\n` + lineToPaste)
+                await this.app.vault.process(file, (data) => data + `\n` + lineToPaste)
                 succeed.push(file)
             }
-            return Promise.resolve()
         }))
-        new Notice(`Add link [[${fileName}]] to ${succeed.map(e => e.basename).join(',')}`)
+        new Notice(`Add link [[${source.basename}]] to ${succeed.map(e => e.basename).join(',')}`)
     }
 
-    getFilesFromLineOrSelection(view: MarkdownView): TFile[] {
-        const cm = view.editor
+    getFilesFromLineOrSelection(cm: Editor): TFile[] {
         const cursor = cm.getCursor()
         const selectedRange = cm.getSelection()
         const line = selectedRange || cm.getLine(cursor.line)
@@ -156,9 +119,12 @@ class FilesModal extends FuzzySuggestModal<TFile> {
 
     EMPTY_TEXT = 'Files not found';
 
-    constructor(app: App, plugin: AddLinkToCurrentNotePlugin) {
+    source: TFile;
+
+    constructor(app: App, plugin: AddLinkToCurrentNotePlugin, source: TFile) {
         super(app);
         this.plugin = plugin;
+        this.source = source;
         this.init();
     }
 
@@ -192,7 +158,7 @@ class FilesModal extends FuzzySuggestModal<TFile> {
         if (this.noSuggestion) {
             // this.modalNoteCreation.create(this.inputEl.value);
         } else {
-            void this.plugin.addBacklink([item])
+            void this.plugin.addBacklink(this.source, [item])
         }
     }
 
