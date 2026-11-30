@@ -53,18 +53,37 @@ export default class AddLinkToCurrentNotePlugin extends Plugin {
         const unique = Array.from(new Set(targets))
             .filter(file => file.extension === 'md' && file.path !== source.path)
 
-        let succeed = [] as TFile[]
+        if (!unique.length) {
+            new Notice('No linked notes found to add a link to.')
+            return
+        }
+
+        const succeeded: TFile[] = []
+        const failed: TFile[] = []
 
         await Promise.all(unique.map(async (file) => {
-            {
-                // Build the link relative to the note it is written into.
-                const link = this.app.fileManager.generateMarkdownLink(source, file.path)
-                const lineToPaste = this.settings.template.replace('$link', link)
-                await this.app.vault.process(file, (data) => data + `\n` + lineToPaste)
-                succeed.push(file)
+            // Build the link relative to the note it is written into.
+            const link = this.app.fileManager.generateMarkdownLink(source, file.path)
+            const line = this.settings.template.replace('$link', link)
+
+            try {
+                await this.app.vault.process(file, (data) => {
+                    if (!data.length) return line
+                    return data.endsWith('\n') ? data + line : data + '\n' + line
+                })
+                succeeded.push(file)
+            } catch (e) {
+                console.error(`Crosslink: failed to update ${file.path}`, e)
+                failed.push(file)
             }
         }))
-        new Notice(`Add link [[${source.basename}]] to ${succeed.map(e => e.basename).join(',')}`)
+
+        if (succeeded.length) {
+            new Notice(`Added link to "${source.basename}" in: ${succeeded.map(f => f.basename).join(', ')}`)
+        }
+        if (failed.length) {
+            new Notice(`Could not update: ${failed.map(f => f.basename).join(', ')}`)
+        }
     }
 
     getFilesFromLineOrSelection(editor: Editor, source: TFile): TFile[] {
