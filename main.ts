@@ -32,9 +32,10 @@ export default class AddLinkToCurrentNotePlugin extends Plugin {
 
         this.addSettingTab(new CrosslinkSettingsTab(this.app, this));
 
+        // Command ids are kept unchanged so existing user hotkeys keep working.
         this.addCommand({
             id: 'add-link-to-current',
-            name: 'add links to the notes from the line or selection',
+            name: 'Add link to this note in the notes linked from the line or selection',
             editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => {
                 const source = ctx.file
                 if (!source) return
@@ -44,7 +45,7 @@ export default class AddLinkToCurrentNotePlugin extends Plugin {
 
         this.addCommand({
             id: 'add-link-from-quick-switcher',
-            name: 'add links to the note from the quick switcher',
+            name: 'Add link to this note in a note picked from the list',
             checkCallback: (checking: boolean) => {
                 const source = this.app.workspace.getActiveFile()
                 if (!source || source.extension !== 'md') return false
