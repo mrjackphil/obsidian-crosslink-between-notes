@@ -64,7 +64,7 @@ export default class AddLinkToCurrentNotePlugin extends Plugin {
         await Promise.all(unique.map(async (file) => {
             // Build the link relative to the note it is written into.
             const link = this.app.fileManager.generateMarkdownLink(source, file.path)
-            const line = this.settings.template.replace('$link', link)
+            const line = this.settings.template.split('$link').join(link)
 
             try {
                 await this.app.vault.process(file, (data) => {
@@ -199,11 +199,12 @@ class CrosslinkSettingsTab extends PluginSettingTab {
 
         new Setting(containerEl)
             .setName('Template')
-            .setDesc('How the link will be pasted. `$link` will be replaced with link itself.')
+            .setDesc('The line appended to each note. $link is replaced with the link to the current note.')
             .addText(text => text
+                .setPlaceholder(DEFAULT_SETTINGS.template)
                 .setValue(this.plugin.settings.template)
                 .onChange(async (value) => {
-                    this.plugin.settings.template = value;
+                    this.plugin.settings.template = value || DEFAULT_SETTINGS.template;
                     await this.plugin.saveSettings();
                 }));
     }
