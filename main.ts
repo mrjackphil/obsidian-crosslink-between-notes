@@ -50,13 +50,13 @@ export default class AddLinkToCurrentNotePlugin extends Plugin {
     }
 
     async addBacklink(source: TFile, targets: TFile[]) {
-        const currentFileLink = this.app.fileManager.generateMarkdownLink(source, source.path)
-        const lineToPaste = this.settings.template.replace('$link', currentFileLink)
-
         let succeed = [] as TFile[]
 
         await Promise.all(targets.map(async (file) => {
             if (file) {
+                // Build the link relative to the note it is written into.
+                const link = this.app.fileManager.generateMarkdownLink(source, file.path)
+                const lineToPaste = this.settings.template.replace('$link', link)
                 await this.app.vault.process(file, (data) => data + `\n` + lineToPaste)
                 succeed.push(file)
             }
