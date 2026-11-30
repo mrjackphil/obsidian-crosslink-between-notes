@@ -4,6 +4,7 @@
     "module": "ESNext",
     "target": "es2018",
     "allowJs": true,
+    "strictNullChecks": true,
     "noImplicitAny": true,
     "moduleResolution": "node",
     "importHelpers": true,
