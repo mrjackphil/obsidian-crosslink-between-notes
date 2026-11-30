@@ -2,6 +2,7 @@ import {
     App, Editor, FuzzySuggestModal,
     MarkdownFileInfo, MarkdownView,
     Notice,
+    parseLinktext,
     Plugin, PluginSettingTab, Setting,
     TFile
 } from 'obsidian';
@@ -13,6 +14,10 @@ interface PluginSettings {
 const DEFAULT_SETTINGS: PluginSettings = {
     template: '- $link'
 }
+
+const WIKI_LINK = /!?\[\[([^\]]+?)]]/g
+const MD_LINK = /!?\[[^\]]*]\(([^)]+)\)/g
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i
 
 export default class AddLinkToCurrentNotePlugin extends Plugin {
     settings: PluginSettings;
@@ -28,7 +33,7 @@ export default class AddLinkToCurrentNotePlugin extends Plugin {
             editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => {
                 const source = ctx.file
                 if (!source) return
-                void this.addBacklink(source, this.getFilesFromLineOrSelection(editor))
+                void this.addBacklink(source, this.getFilesFromLineOrSelection(editor, source))
             }
         })
 
@@ -59,48 +64,41 @@ export default class AddLinkToCurrentNotePlugin extends Plugin {
         new Notice(`Add link [[${source.basename}]] to ${succeed.map(e => e.basename).join(',')}`)
     }
 
-    getFilesFromLineOrSelection(cm: Editor): TFile[] {
-        const cursor = cm.getCursor()
-        const selectedRange = cm.getSelection()
-        const line = selectedRange || cm.getLine(cursor.line)
+    getFilesFromLineOrSelection(editor: Editor, source: TFile): TFile[] {
+        const text = editor.getSelection() || editor.getLine(editor.getCursor().line)
 
-        const regexpMD = /(\[.+?])\(.+?\)/gi
-        const regexpWiki = /\[\[.+?]]/gi
+        const linkpaths: string[] = []
 
-        const linksWiki = line.match(regexpWiki) || []
-        const linksMD = line.match(regexpMD) || []
-
-        const ar = [linksWiki, linksMD].filter(e => e.length)
-
-        return ar.flat().map((lnk) => {
-            const wikiName = lnk
-                .replace(/(\[\[|]])/g, '')
-                .replace(/\|.+/, '')
-                .replace(/#.+/, '')
-
-            const mdName = decodeURI(lnk.match(/\(.+?\)/)?.[0]
-                ?.replace('.md', '')
-                ?.replace(/[()]/g, ''))
-
-            return this.getFilesByName(wikiName) || this.getFilesByName(mdName)
-
-        })
-    }
-
-    getFilesByName(name: string | string[]) {
-        const files = this.app.vault.getFiles()
-
-        if (Array.isArray(name)) {
-            return files.filter(e => name.includes(e.name)
-                || name.includes((e.path))
-                || name.includes(e.basename)
-            )[0]
+        for (const match of text.matchAll(WIKI_LINK)) {
+            linkpaths.push(match[1].split('|')[0])
         }
 
-        return files.filter(e => e.name === name
-            || e.path === name
-            || e.basename === name
-        )[0]
+        for (const match of text.matchAll(MD_LINK)) {
+            let target = match[1].trim()
+            // [text](<path with spaces.md> "title")
+            if (target.startsWith('<')) {
+                target = target.slice(1, target.indexOf('>') === -1 ? undefined : target.indexOf('>'))
+            } else {
+                target = target.split(/\s+/)[0]
+            }
+            if (URL_SCHEME.test(target)) continue
+            try {
+                target = decodeURI(target)
+            } catch {
+                // keep the raw target if it is not valid URI encoding
+            }
+            linkpaths.push(target)
+        }
+
+        const files: TFile[] = []
+        for (const linktext of linkpaths) {
+            const {path} = parseLinktext(linktext.trim())
+            if (!path) continue
+            // Same resolution Obsidian uses for links (relative paths, case-insensitive names).
+            const file = this.app.metadataCache.getFirstLinkpathDest(path, source.path)
+            if (file) files.push(file)
+        }
+        return files
     }
 
     async loadSettings() {
